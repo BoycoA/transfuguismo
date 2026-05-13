@@ -58,17 +58,43 @@ def _normalize_str(s: str) -> str:
 
 
 def load_inputs(path: Path) -> tuple[list[str], list[str], set[str]]:
-    """Return (member_names_original, member_names_normalized, group_acronyms)."""
+    """
+    Return (member_names_original, member_names_normalized, group_acronyms).
+
+    Handles two CSV layouts:
+      - 'member,,group'  (first_trial/inputs.csv — group in column 2)
+      - 'member,group'   (2021-2026/Book2.csv — group in column 1)
+
+    Tries UTF-8 first, falls back to mac_roman (handles ñ, ü etc. from
+    Excel/Numbers exports on macOS).
+    """
     members_orig: list[str] = []
     groups: set[str] = set()
-    with open(path, newline="", encoding="utf-8") as f:
-        reader = csv.reader(f)
-        next(reader)
-        for row in reader:
-            if row and row[0].strip():
-                members_orig.append(row[0].strip())
-            if len(row) >= 3 and row[2].strip():
-                groups.add(row[2].strip())
+
+    for enc in ("utf-8", "mac_roman", "latin-1"):
+        try:
+            rows = []
+            with open(path, newline="", encoding=enc) as f:
+                rows = list(csv.reader(f))
+            break
+        except UnicodeDecodeError:
+            continue
+
+    if not rows:
+        raise ValueError(f"Could not decode {path}")
+
+    header, data = rows[0], rows[1:]
+
+    # Detect group column: column 1 if it looks like acronyms, else column 2
+    sample_col1 = [r[1].strip() for r in data if len(r) > 1 and r[1].strip()]
+    group_col = 1 if sample_col1 and all(len(g) <= 10 and g == g.upper() for g in sample_col1[:5]) else 2
+
+    for row in data:
+        if row and row[0].strip():
+            members_orig.append(row[0].strip())
+        if len(row) > group_col and row[group_col].strip():
+            groups.add(row[group_col].strip())
+
     members_norm = [_normalize_str(m) for m in members_orig]
     return members_orig, members_norm, groups
 
@@ -208,6 +234,18 @@ def _clean(text: str) -> str:
     return re.sub(r"^[|\[\]\s]+", "", text).strip()
 
 
+_GROUP_PATTERN = re.compile(r"^[A-ZÁÉÍÓÚÜÑ]{1,6}(?:-[A-ZÁÉÍÓÚÜÑ0-9]{1,5}){0,2}$")
+
+
+def _looks_like_group(text: str) -> bool:
+    """
+    Heuristic for unknown group acronyms: short uppercase-only token,
+    optionally with a hyphen (e.g. 'HYD', 'BDP', 'AP-PIS', 'L25A').
+    Anything with a space is a name fragment, not a group.
+    """
+    return bool(_GROUP_PATTERN.match(text)) and 2 <= len(text) <= 10
+
+
 def classify(text: str, known_groups: set[str]) -> tuple[str, str]:
     """
     Returns (kind, value): 'group', 'status', 'name', or 'skip'.
@@ -228,6 +266,9 @@ def classify(text: str, known_groups: set[str]) -> tuple[str, str]:
     fuzzy = _fuzzy_group(upper, known_groups)
     if fuzzy:
         return "group", fuzzy
+    # Unknown acronym that structurally looks like a parliamentary group
+    if _looks_like_group(upper):
+        return "group", upper
     return "name", clean
 
 
@@ -252,15 +293,16 @@ def normalize_name(
 
 def is_format2(full_page_items: list[tuple[str, float, float]], known_groups: set[str]) -> bool:
     """
-    Format 2 has a numbered two-half table with group column in 0.50–0.64 range.
-    Format 1 is three-column text layout; its rightmost groups sit at x≈0.64–0.68,
-    just outside this window.
+    Format 2 (numbered table) always has a column header row near the top of the
+    data area containing 'GRUPO' or 'PARLAMENTARIO' at y > 0.82.
+    Format 1 (three-column text) never does — its only 'GRUPO' is in the summary
+    legend near the bottom of the page (y ≈ 0.30).
     """
-    right_groups = [
-        t for t, x, y in full_page_items
-        if 0.50 < x < 0.64 and t.strip().upper() in known_groups
-    ]
-    return len(right_groups) >= 3
+    return any(
+        "GRUPO" in t.upper() or "PARLAMENTARIO" in t.upper()
+        for t, x, y in full_page_items
+        if y > 0.82
+    )
 
 
 def detect_columns(full_page_items: list[tuple[str, float, float]]) -> dict:
@@ -588,9 +630,18 @@ def run(pdf_dir: Path, inputs_csv: Path, output_path: Path) -> None:
 
 
 if __name__ == "__main__":
+    import argparse
+
     BASE = Path(__file__).parent
+
+    parser = argparse.ArgumentParser(description="Extract congressional attendance from PDFs.")
+    parser.add_argument("--pdf-dir",  default=str(BASE / "pdf_files/first_trial"))
+    parser.add_argument("--inputs",   default=str(BASE / "pdf_files/first_trial/inputs.csv"))
+    parser.add_argument("--output",   default=str(BASE / "output/period_2020-2021.csv"))
+    args = parser.parse_args()
+
     run(
-        pdf_dir=BASE / "pdf_files/first_trial",
-        inputs_csv=BASE / "pdf_files/first_trial/inputs.csv",
-        output_path=BASE / "output/period_2020-2021.csv",
+        pdf_dir=Path(args.pdf_dir),
+        inputs_csv=Path(args.inputs),
+        output_path=Path(args.output),
     )
