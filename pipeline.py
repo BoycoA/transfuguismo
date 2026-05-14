@@ -391,14 +391,35 @@ def _col_bands(cols: dict) -> tuple[tuple, tuple, tuple, tuple]:
     return tuple(bands)
 
 
-# ── Format 1 parser: state machine on full-page OCR ──────────────────────────
+# ── Format 1 parser: column-based state machine ───────────────────────────────
+#
+# Format 1 has three side-by-side columns.  Processing all observations
+# together with y-clustering causes cross-column contamination when rows are
+# tightly spaced: the running-average y of row N drifts low enough that the
+# first item of row N+1 leaks in, then sorted by x it appears immediately
+# after a same-column group, flushing it with no name and stealing the next
+# name for itself (wrong group assigned).
+#
+# Fix: split by x position into three columns first, then run the state
+# machine independently on each column sorted top-to-bottom.  No y-clustering
+# needed; within a single column the natural y order is correct.
 
-def _extract_entries_state_machine(
-    items: list[tuple[str, float, float]],
+# x boundaries that separate the three Format-1 columns across all periods
+_F1_COL_BOUNDS = (0.33, 0.63)
+
+
+def _run_state_machine(
+    col_items: list[tuple[str, float, float]],
     known_groups: set[str],
-) -> list[tuple[str, str]]:
-    rows = cluster_into_rows(items)
-    entries: list[tuple[str, str]] = []
+    entries: list[tuple[str, str]],
+) -> None:
+    """
+    Run the GROUP→NAME→STATUS state machine on items in their given order.
+    The caller is responsible for ordering (cluster_into_rows + x-sort gives
+    the correct GROUP→NAME→STATUS sequence within each row).
+    Do NOT re-sort here — names have a higher y-centre than group acronyms
+    on the same physical row, so a y-sort would put names before groups.
+    """
     current_group: str | None = None
     name_parts: list[str] = []
 
@@ -409,24 +430,54 @@ def _extract_entries_state_machine(
         current_group = None
         name_parts = []
 
-    for row in rows:
-        for text, x, y in row:
-            kind, value = classify(text, known_groups)
-            if kind == "group":
-                flush()
-                current_group = value
-            elif kind == "group+name":
-                flush()
-                g, name_part = value
-                current_group = g
-                if name_part:
-                    name_parts.append(name_part)
-            elif kind == "status":
-                flush()
-            elif kind == "name" and current_group is not None:
-                name_parts.append(value)
+    for text, x, y in col_items:   # use the pre-ordered sequence as-is
+        if y < Y_MIN:
+            continue
+        kind, value = classify(text, known_groups)
+        if kind == "group":
+            flush()
+            current_group = value
+        elif kind == "group+name":
+            flush()
+            g, name_part = value
+            current_group = g
+            if name_part:
+                name_parts.append(name_part)
+        elif kind == "status":
+            flush()
+        elif kind == "name" and current_group is not None:
+            name_parts.append(value)
 
     flush()
+
+
+def _extract_entries_by_column(
+    items: list[tuple[str, float, float]],
+    known_groups: set[str],
+) -> list[tuple[str, str]]:
+    """
+    Split by x into three columns, then cluster and sort within each column.
+
+    Within a single column, y-clustering is safe (no cross-column items can
+    inflate the running average).  Sorting by x within each y-cluster gives
+    the correct GROUP → NAME → STATUS left-to-right order — which is why we
+    cannot simply sort the whole column by y: the GROUP token (small text) has
+    a slightly lower y-centre than the NAME on the same row, so a pure y-sort
+    would place the name before its group.
+    """
+    b1, b2 = _F1_COL_BOUNDS
+    cols = [
+        [(t, x, y) for t, x, y in items if x < b1],
+        [(t, x, y) for t, x, y in items if b1 <= x < b2],
+        [(t, x, y) for t, x, y in items if x >= b2],
+    ]
+    entries: list[tuple[str, str]] = []
+    for col_items in cols:
+        # Cluster within this column only — running average stays stable
+        rows = cluster_into_rows(col_items, y_tol=0.010)
+        # cluster_into_rows already sorts each row by x → GROUP→NAME→STATUS
+        flat = [item for row in rows for item in row]
+        _run_state_machine(flat, known_groups, entries)
     return entries
 
 
@@ -445,7 +496,7 @@ def parse_format1(
         all_texts.extend(t for t, _, _ in items)
 
     date_str = _date_from_text("\n".join(all_texts)) or _date_from_filename(path)
-    raw_entries = _extract_entries_state_machine(all_items, known_groups)
+    raw_entries = _extract_entries_by_column(all_items, known_groups)
 
     records = []
     for g, name in raw_entries:
