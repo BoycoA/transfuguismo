@@ -31,7 +31,12 @@ import Vision
 MONTH_MAP = {
     "enero": "01", "febrero": "02", "marzo": "03", "abril": "04",
     "mayo": "05", "junio": "06", "julio": "07", "agosto": "08",
-    "septiembre": "09", "octubre": "10", "noviembre": "11", "diciembre": "12",
+    "septiembre": "09", "setiembre": "09", "set": "09",
+    "octubre": "10", "noviembre": "11", "diciembre": "12",
+    # common abbreviations found in filenames
+    "ene": "01", "feb": "02", "mar": "03", "abr": "04",
+    "may": "05", "jun": "06", "jul": "07", "ags": "08", "ago": "08",
+    "oct": "10", "nov": "11", "dic": "12",
 }
 
 STATUS_CODES = {"PRE", "P", "AUS", "LO", "LE", "LP", "PKD"}
@@ -111,13 +116,22 @@ def _date_from_text(text: str) -> str | None:
 
 
 def _date_from_filename(path: Path) -> str | None:
-    m = re.search(r"(\d{2})-(\d{2})-(\d{2,4})", path.stem)
-    if not m:
-        return None
-    day, month, year = m.groups()
-    if len(year) == 2:
-        year = "20" + year
-    return f"{year}-{month}-{day}"
+    stem = path.stem
+    # Numeric: DD-MM-YYYY or DD-MM-YY
+    m = re.search(r"(\d{1,2})-(\d{2})-(\d{2,4})", stem)
+    if m:
+        day, month, year = m.groups()
+        if len(year) == 2:
+            year = "20" + year
+        return f"{year}-{month}-{int(day):02d}"
+    # Text month: D-mon-YYYY or DD-mon-YYYY (e.g. "4-set-2012", "02-set-2015")
+    m = re.search(r"(\d{1,2})-([a-záéíóú]+)-(\d{4})", stem, re.IGNORECASE)
+    if m:
+        day, month_str, year = m.group(1), m.group(2).lower(), m.group(3)
+        month = MONTH_MAP.get(month_str)
+        if month:
+            return f"{year}-{month}-{int(day):02d}"
+    return None
 
 
 # ── OCR helpers ───────────────────────────────────────────────────────────────
