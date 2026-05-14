@@ -439,8 +439,8 @@ def _run_state_machine(
 
     def flush():
         nonlocal current_group, name_parts
-        if current_group and name_parts:
-            entries.append((current_group, " ".join(name_parts)))
+        if name_parts:
+            entries.append((current_group or "no_group", " ".join(name_parts)))
         current_group = None
         name_parts = []
 
@@ -459,7 +459,9 @@ def _run_state_machine(
                 name_parts.append(name_part)
         elif kind == "status":
             flush()
-        elif kind == "name" and current_group is not None:
+        elif kind == "name":
+            # Accept names even without a preceding group (e.g. 3rd column in
+            # 2024+ PDFs omits the group token).  flush() will emit "no_group".
             name_parts.append(value)
 
     flush()
@@ -487,8 +489,9 @@ def _extract_entries_by_column(
     ]
     entries: list[tuple[str, str]] = []
     for col_items in cols:
-        # Cluster within this column only — running average stays stable
-        rows = cluster_into_rows(col_items, y_tol=0.010)
+        # Tighter y_tol (0.007) than the full-page default so that
+        # early-period PDFs with dense row spacing don't merge adjacent rows.
+        rows = cluster_into_rows(col_items, y_tol=0.007)
         # cluster_into_rows already sorts each row by x → GROUP→NAME→STATUS
         flat = [item for row in rows for item in row]
         _run_state_machine(flat, known_groups, entries)
