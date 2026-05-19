@@ -39,7 +39,7 @@ MONTH_MAP = {
     "oct": "10", "nov": "11", "dic": "12",
 }
 
-STATUS_CODES = {"PRE", "P", "AUS", "LO", "LE", "LP", "PKD"}
+STATUS_CODES = {"PRE", "P", "AUS", "LO", "LE", "LP", "PKD", "LIC", "SUS", "REP", "COM", "DUS", "CUS"}
 
 BASE_GROUPS = {
     "AP", "APP", "DD", "FA", "FP", "FREPAP",
@@ -270,8 +270,10 @@ def classify(text: str, known_groups: set[str]) -> tuple[str, str]:
     if not clean or clean.isdigit():
         return "skip", ""
     upper = clean.upper()
-    if upper in STATUS_CODES:
-        return "status", upper
+    # Normalise noisy status tokens from older photocopies (e.g. "PRE--", "PRE..")
+    stripped = re.sub(r"[^A-Z0-9]+$", "", upper)
+    if stripped in STATUS_CODES:
+        return "status", stripped
     if upper in known_groups:
         return "group", upper
     for g in sorted(known_groups, key=len, reverse=True):
