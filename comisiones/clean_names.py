@@ -1,0 +1,233 @@
+import csv
+
+NAME_MAP = {
+    # Barbarán Reyes
+    "Barbarán Reyes Rosalgella Andrea": "Barbarán Reyes Rosangella Andrea",
+    "Barbarán Reyes Rosangela Andrea": "Barbarán Reyes Rosangella Andrea",
+    "Barbarán Reyes Rosángela": "Barbarán Reyes Rosangella Andrea",
+    "Barbarán Reyes Rosángella": "Barbarán Reyes Rosangella Andrea",
+    # Julón Irigoín
+    "Julón Irigoin Elva": "Julón Irigoín Elva Edhit",
+    "Julón Irigoin Elva Edhit": "Julón Irigoín Elva Edhit",
+    "Julón Irigoín Elva": "Julón Irigoín Elva Edhit",
+    "Julón Irigoín Elva Edith": "Julón Irigoín Elva Edhit",
+    "Julón Irigóin Elva Edhit": "Julón Irigoín Elva Edhit",
+    # Acuña Peralta (two different people: María Grimaneza and Segundo Héctor)
+    "Acuña Peralta Héctor": "Acuña Peralta Segundo Héctor",
+    "Acuña Peralta María": "Acuña Peralta María Grimaneza",
+    "Acuña Peralta Maria Grimaneza": "Acuña Peralta María Grimaneza",
+    # Flores Ramírez (two people: Alex Randu and Segundo)
+    "Flores Ramírez Alex": "Flores Ramírez Alex Randu",
+    "Flores Ramírez Segundo": "Flores Ramírez Segundo",
+    # Flores Ruiz
+    "Flores Ruiz Victor Seferino": "Flores Ruíz Víctor Seferino",
+    "Flores Ruiz Víctor": "Flores Ruíz Víctor Seferino",
+    "Flores Ruiz Víctor Seferino": "Flores Ruíz Víctor Seferino",
+    "Flores Ruíz Víctor": "Flores Ruíz Víctor Seferino",
+    # Echaiz
+    "Echaiz Ramos viuda de Núñez Gladys": "Echaíz de Núñez Izaga Gladys Margot",
+    "Echaiz de Núñez Izaga Gladys": "Echaíz de Núñez Izaga Gladys Margot",
+    "Echaiz de Núñez Izaga Gladys Margot": "Echaíz de Núñez Izaga Gladys Margot",
+    # Chacón Trujillo
+    "Chacón Trujillo Nilza": "Chacón Trujillo Nilza Merly",
+    "Chacón Trujillo Nilza Merley": "Chacón Trujillo Nilza Merly",
+    # Ventura Ángel
+    "Ventura Angel Héctor José": "Ventura Ángel Héctor José",
+    "Ventura Ángel Hector Jose": "Ventura Ángel Héctor José",
+    "Ventura Ángel Héctor": "Ventura Ángel Héctor José",
+    # Castillo Rivas
+    "Castillo Rivas Eduardo": "Castillo Rivas Eduardo Enrique",
+    "Castillo Rivas Eduardo Rivas": "Castillo Rivas Eduardo Enrique",
+    # Revilla Villanueva
+    "Revilla Villanueva Cesar": "Revilla Villanueva César Manuel",
+    "Revilla Villanueva Cesar Manuel": "Revilla Villanueva César Manuel",
+    "Revilla Villanueva César": "Revilla Villanueva César Manuel",
+    # Lizarzaburu
+    "Lizarzaburu Lizarzaburu Juan Carlos": "Lizarzaburu Lizarzaburu Juan Carlos Martín",
+    "Lizarzaburu Lizarzaburu Juan Carlos Martin": "Lizarzaburu Lizarzaburu Juan Carlos Martín",
+    # Tello Montes
+    "Tello Montes Edgard": "Tello Montes Nivardo Edgar",
+    "Tello Montes Nivardo": "Tello Montes Nivardo Edgar",
+    "Tello Montes Nivardo Edgard": "Tello Montes Nivardo Edgar",
+    # Paredes - different people, just normalize truncations
+    "Paredes Fonseca Karol": "Paredes Fonseca Karol Ivett",
+    "Paredes Gonzales Alex": "Paredes Gonzales Alex Antonio",
+    "Paredes Piqué Susel": "Paredes Piqué Susel Ana María",
+    "Paredes Castro Francis Jhasmina": "Paredes Castro Francis Jhasmina",
+    # Medina - two different people
+    "Medina Hermosilla Elizabeth": "Medina Hermosilla Elizabeth Sara",
+    "Medina Minaya Esdras": "Medina Minaya Esdras Ricardo",
+    # Reymundo Mercado
+    "Reymundo Mercado Edgar": "Reymundo Mercado Edgard Cornelio",
+    "Reymundo Mercado Edgar Cornelio": "Reymundo Mercado Edgard Cornelio",
+    "Reymundo Mercado Edgard": "Reymundo Mercado Edgard Cornelio",
+    # Dávila Atanacio
+    "Dávila Atanacio Pasión": "Dávila Atanacio Pasión Neomías",
+    "Dávila Atanacio Pasión Neomias": "Dávila Atanacio Pasión Neomías",
+    "Dávila Atanacio Pasión Noemías": "Dávila Atanacio Pasión Neomías",
+    # Other common truncations/variations
+    "Alegría García Arturo": "Alegría García Luis Arturo",
+    "Alegría García Luis Arturo": "Alegría García Luis Arturo",
+    "Aguinaga Recuenco Alejandro": "Aguinaga Recuenco Alejandro Aurelio",
+    "Aragón Carreño Luis": "Aragón Carreño Luis Ángel",
+    "Aragón Carreño Luís Ángel": "Aragón Carreño Luis Ángel",
+    "Aragón Carreño Luís Angel": "Aragón Carreño Luis Ángel",
+    "Balcázar Zelada José": "Balcázar Zelada José María",
+    "Bazán Calderón Diego Alonso": "Bazán Calderón Diego Alonso Fernando",
+    "Bazán Narro Sigrid": "Bazán Narro Sigrid Tesoro",
+    "Bellido Ugarte Guido": "Bellido Ugarte Guido",
+    "Bermejo Rojas Guillermo": "Bermejo Rojas Guillermo",
+    "Burgos Oliveros Juan Bartolomé": "Burgos Oliveros Juan Bartolomé",
+    "Bustamante Donayre Ernesto": "Bustamante Donayre Carlos Ernesto",
+    "Bustamante Donayre Carlos Ernesto": "Bustamante Donayre Carlos Ernesto",
+    "Camones Soriano Lady": "Camones Soriano Lady Mercedes",
+    "Cavero Alva Alejandro": "Cavero Alva Alejandro Enrique",
+    "Cerrón Rojas Waldemar": "Cerrón Rojas Waldemar José",
+    "Cerrón Rojas Walter": "Cerrón Rojas Waldemar José",
+    "Chiabra León Roberto Enrique": "Chiabra León Roberto Enrique",
+    "Chirinos Venegas Patricia": "Chirinos Venegas Patricia Rosa",
+    "Ciccia Vásquez Miguel": "Ciccia Vásquez Miguel Ángel",
+    "Ciccia Vásquez Miguel Angel": "Ciccia Vásquez Miguel Ángel",
+    "Coayla Juárez Jorge Samuel": "Coayla Juárez Jorge Samuel",
+    "Coayla Juárez Jorge Manuel": "Coayla Juárez Jorge Samuel",
+    "Cordero Jon Tay Luis Gustavo": "Cordero Jon Tay Luis Gustavo",
+    "Cordero Jon Tay María del Pilar": "Cordero Jon Tay María del Pilar",
+    "Córdova Lobatón María Jessica": "Córdova Lobatón María Jessica",
+    "Cordova Lobatón María Jessica": "Córdova Lobatón María Jessica",
+    "Cortez Aguirre Isabel": "Cortez Aguirre Isabel",
+    "Cruz Mamani Flavio": "Cruz Mamani Flavio",
+    "Cueto Aservi José Ernesto": "Cueto Aservi José Ernesto",
+    "Cutipa Ccama Víctor": "Cutipa Ccama Víctor Raúl",
+    "Cutipa Ccama Víctor Raúl": "Cutipa Ccama Víctor Raúl",
+    "Doroteo Carbajo Raúl Felipe": "Doroteo Carbajo Raúl Felipe",
+    "Elías Ávalos José": "Elías Ávalos José Luis",
+    "Elías Ávalos José Luis": "Elías Ávalos José Luis",
+    "Espinoza Vargas Jhaec Darwin": "Espinoza Vargas Jhaec Darwin",
+    "Gonza Castillo Américo": "Gonza Castillo Américo",
+    "Gonza Castillo Americo": "Gonza Castillo Américo",
+    "Gonzales Delgado Diana": "Gonzales Delgado Diana Carolina",
+    "Gonzales Delgado Diana Carolina": "Gonzales Delgado Diana Carolina",
+    "Gutiérrez Ticona Paul Silvio": "Gutiérrez Ticona Paul Silvio",
+    "Herrera Medina Noelia": "Herrera Medina Noelia Rossvith",
+    "Herrera Medina Noelia Rossvith": "Herrera Medina Noelia Rossvith",
+    "Infantes Castañeda Mery Eliana": "Infantes Castañeda Mery Eliana",
+    "Jáuregui Martínez de Aguayo María": "Jáuregui Martínez de Aguayo María de los Milagros",
+    "Jáuregui Martínez de Aguayo María de los Milagros Jackeline": "Jáuregui Martínez de Aguayo María de los Milagros",
+    "Jiménez Heredia David": "Jiménez Heredia David Julio",
+    "Jiménez Heredia David Julio": "Jiménez Heredia David Julio",
+    "Juárez Calle Heidy": "Juárez Calle Heidy Lisbeth",
+    "Juárez Calle Heidy Lisbeth": "Juárez Calle Heidy Lisbeth",
+    "Juárez Gallegos Carmen": "Juárez Gallegos Carmen Patricia",
+    "Juárez Gallegos Carmen Patricia": "Juárez Gallegos Carmen Patricia",
+    "Kamiche Morante Luis Roberto": "Kamiche Morante Luis Roberto",
+    "Limachi Quispe Nieves": "Limachi Quispe Nieves Esmeralda",
+    "Limachi Quispe Nieves Esmeralda": "Limachi Quispe Nieves Esmeralda",
+    "López Morales Jeny": "López Morales Jeny Luz",
+    "López Morales Jeny Luz": "López Morales Jeny Luz",
+    "López Ureña Ilich Fredy": "López Ureña Ilich Fredy",
+    "Luna Gálvez José": "Luna Gálvez José León",
+    "Luna Gálvez José León": "Luna Gálvez José León",
+    "Luque Ibarra Ruth": "Luque Ibarra Ruth",
+    "Málaga Trillo George": "Málaga Trillo George Edward",
+    "Málaga Trillo George Edward": "Málaga Trillo George Edward",
+    "Martínez Talavera Pedro": "Martínez Talavera Pedro Edwin",
+    "Martínez Talavera Pedro Edwin": "Martínez Talavera Pedro Edwin",
+    "Martínez Talavera Pedro Edwing": "Martínez Talavera Pedro Edwin",
+    "Mita Alanoca Isaac": "Mita Alanoca Isaac",
+    "Montalvo Cubas Segundo": "Montalvo Cubas Segundo Toribio",
+    "Montalvo Cubas Segundo Toribio": "Montalvo Cubas Segundo Toribio",
+    "Monteza Facho Silvia": "Monteza Facho Silvia María",
+    "Monteza Facho Silvia Maria": "Monteza Facho Silvia María",
+    "Monteza Facho Silvia María": "Monteza Facho Silvia María",
+    "Montoya Manrique Jorge Carlos": "Montoya Manrique Jorge Carlos",
+    "Morante Figari Jorge": "Morante Figari Jorge Alberto",
+    "Morante Figari Jorge Alberto": "Morante Figari Jorge Alberto",
+    "Moyano Delgado Martha": "Moyano Delgado Martha Lupe",
+    "Moyano Delgado Martha Lupe": "Moyano Delgado Martha Lupe",
+    "Muñante Barrios Alejandro": "Muñante Barrios Alejandro",
+    "Obando Morgan Auristela": "Obando Morgan Auristela Ana",
+    "Obando Morgan Auristela Ana": "Obando Morgan Auristela Ana",
+    "Olivos Martínez Vivian": "Olivos Martínez Leslie Vivian",
+    "Olivos Martínez Leslie Vivian": "Olivos Martínez Leslie Vivian",
+    "Palacios Huamán Margot": "Palacios Huamán Margot",
+    "Pariona Sinche Alfredo": "Pariona Sinche Alfredo",
+    "Picón Quedo Luis Raúl": "Picón Quedo Luis Raúl",
+    "Portero López Hilda": "Portero López Hilda Marleny",
+    "Portero López Hilda Marleny": "Portero López Hilda Marleny",
+    "Portalatino Ávalos Kelly Roxana": "Portalatino Ávalos Kelly Roxana",
+    "Quispe Mamani Wilson": "Quispe Mamani Wilson Rusbel",
+    "Quispe Mamani Wilson Rusbel": "Quispe Mamani Wilson Rusbel",
+    "Quiroz Barboza Segundo": "Quiroz Barboza Segundo Teodomiro",
+    "Quiroz Barboza Segundo Teodomiro": "Quiroz Barboza Segundo Teodomiro",
+    "Ramírez García Tania Estefany": "Ramírez García Tania Estefany",
+    "Ramírez García Tania Stefany": "Ramírez García Tania Estefany",
+    "Reyes Cam Abel": "Reyes Cam Abel Augusto",
+    "Reyes Cam Abel Augusto": "Reyes Cam Abel Augusto",
+    "Rivas Chacara Janet Milagros": "Rivas Chacara Janet Milagros",
+    "Robles Araujo Silvana Emperatriz": "Robles Araujo Silvana Emperatriz",
+    "Rospigliosi Capurro Fernando": "Rospigliosi Capurro Fernando Miguel",
+    "Rospigliosi Capurro Fernando Miguel": "Rospigliosi Capurro Fernando Miguel",
+    "Ruíz Rodríguez Magaly": "Ruíz Rodríguez Magaly Rosmery",
+    "Ruíz Rodríguez Magaly Rosmery": "Ruíz Rodríguez Magaly Rosmery",
+    "Ruiz Rodríguez Magaly": "Ruíz Rodríguez Magaly Rosmery",
+    "Ruiz Rodríguez Magaly Rosmery": "Ruíz Rodríguez Magaly Rosmery",
+    "Salhuana Cavides Eduardo": "Salhuana Cavides Eduardo",
+    "Sánchez Palomino Roberto": "Sánchez Palomino Roberto Helbert",
+    "Sánchez Palomino Roberto Helbert": "Sánchez Palomino Roberto Helbert",
+    "Santisteban Suclupe Magally": "Santisteban Suclupe Magally",
+    "Santisteban Suclupe Magaly": "Santisteban Suclupe Magally",
+    "Soto Palacios Wilson": "Soto Palacios Wilson",
+    "Soto Reyes Alejandro": "Soto Reyes Alejandro",
+    "Tacuri Valdivia Germán": "Tacuri Valdivia Germán Adolfo",
+    "Tacuri Valdivia Germán Adolfo": "Tacuri Valdivia Germán Adolfo",
+    "Taipe Coronado María Elizabeth": "Taipe Coronado María Elizabeth",
+    "Torres Salinas Rosio": "Torres Salinas Rosío",
+    "Torres Salinas Rosío": "Torres Salinas Rosío",
+    "Trigozo Reátegui Cheryl": "Trigozo Reátegui Cheryl",
+    "Tudela Gutiérrez Adriana": "Tudela Gutiérrez Adriana Josefina",
+    "Tudela Gutiérrez Adriana Josefina": "Tudela Gutiérrez Adriana Josefina",
+    "Ugarte Mamani Jhakeline Katy": "Ugarte Mamani Jhakeline Katy",
+    "Valer Pinto Héctor": "Valer Pinto Héctor",
+    "Valer Pinto Hector": "Valer Pinto Héctor",
+    "Varas Meléndez Elías Marcial": "Varas Meléndez Elías Marcial",
+    "Vásquez Vela Lucinda": "Vásquez Vela Lucinda",
+    "Vergara Mendoza Elvis": "Vergara Mendoza Elvis Hernán",
+    "Vergara Mendoza Elvis Hernán": "Vergara Mendoza Elvis Hernán",
+    "Williams Zapata José": "Williams Zapata José Daniel",
+    "Williams Zapata José Daniel": "Williams Zapata José Daniel",
+    "Yarrow Lumbreras Norma": "Yarrow Lumbreras Norma Martina",
+    "Yarrow Lumbreras Norma Martina": "Yarrow Lumbreras Norma Martina",
+    "Zea Choquechambi Oscar": "Zea Choquechambi Oscar",
+    "Zeballos Aponte Jorge Arturo": "Zeballos Aponte Jorge Arturo",
+    "Zeballos Madariaga Carlos": "Zeballos Madariaga Carlos Javier",
+    "Zeballos Madariaga Carlos Javier": "Zeballos Madariaga Carlos Javier",
+    "Zegarra Saboya Ana Zadith": "Zegarra Saboya Ana Zadith",
+    "Zeta Chunga Cruz María": "Zeta Chunga Cruz María",
+    "Pablo Medina Flor": "Pablo Medina Flor Aidee",
+    "Pablo Medina Flor Aidee": "Pablo Medina Flor Aidee",
+    "Echaíz Ramos Vda de Nuñez Gladys Margot": "Echaíz de Núñez Izaga Gladys Margot",
+}
+
+inpath = "/Users/alejandroboyco/claude_projects/transfuguismo/comisiones/comisiones_miembros.csv"
+outpath = inpath
+
+with open(inpath, "r", encoding="utf-8") as f:
+    reader = csv.reader(f)
+    header = next(reader)
+    rows = list(reader)
+
+cleaned = 0
+for row in rows:
+    name = row[2]
+    if name in NAME_MAP:
+        row[2] = NAME_MAP[name]
+        if name != row[2]:
+            cleaned += 1
+
+with open(outpath, "w", encoding="utf-8", newline="") as f:
+    writer = csv.writer(f)
+    writer.writerow(header)
+    writer.writerows(rows)
+
+unique_after = len(set(r[2] for r in rows))
+print(f"Cleaned {cleaned} name variations. Unique names: {unique_after}")
